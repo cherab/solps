@@ -1,8 +1,9 @@
 [build-system]
 requires = [
     "scikit-build-core",
-    "cython~=3.1.0",
-    "numpy>=2.0",
+    "cython-cmake",
+    "cython~=3.0",
+    "numpy~=2.0",
     "raysect==0.9.1.*",
     "cherab==1.6.*",
 ]
@@ -10,11 +11,11 @@ build-backend="scikit_build_core.build"
 
 [project]
 name = "cherab-solps"
-version = "1.4.0"
+version = "1.4.0rc1"
 dependencies = [
     "raysect == 0.9.1.*",
     "cherab == 1.6.*",
-    "numpy>=2.0",
+    "numpy~=2.0",
     "matplotlib",
     "scipy",
 ]
