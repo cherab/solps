@@ -6,14 +6,7 @@ find_package(
   COMPONENTS Interpreter Development.Module NumPy
   REQUIRED)
 
-# Cython support uses cython-cmake 0.2.0:
-# https://pypi.org/project/cython-cmake/.
-# We use a vendored copy as upstream doesn't support Python 3.7, but this
-# isn't a problem as the vendored files are cmake not python files.
-# Ironically the vendoring scripts are the only part of the project which
-# would potentially cause Python incompatibilities...
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
-find_package(Cython MODULE REQUIRED VERSION 3.0)
+find_package(Cython MODULE REQUIRED VERSION 3)
 include(UseCython)
 
 # Out-of-tree build means Cython needs to be told to look in
