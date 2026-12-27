@@ -855,6 +855,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     Calculates velocities of all species at cell centres using B2 particle fluxes defined
     at cell faces.
 
+    The result is the mean velocity of the species, flux / density, so it includes every
+    contribution present in the given fluxes, e.g. anomalous diffusion and drifts.
+
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of species in s-1. Must be a 3 dimensional array of
                                   shape (num_species, mesh.ny, mesh.nx).
@@ -910,9 +913,8 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     pos_flux = (poloidal_flux > 0) * (dens_neighb > 0) * has_neighbour  # will use density in neighbouring cell if flux is positive
     velocity_left = np.divide(poloidal_flux, sim.species_density, out=np.zeros((ns, ny, nx)), where=neg_flux)
     velocity_left = np.divide(poloidal_flux, dens_neighb, out=velocity_left, where=pos_flux)
-    poloidal_face_normal = mesh.radial_basis_vector[[1, 0]]
-    poloidal_face_normal[1] *= -1
-    velocity_left = velocity_left[:, None] * poloidal_face_normal  # to vector in RZ
+    normal_left = mesh.radial_basis_vector[[1, 0]]  # unit normal to the left face in RZ
+    normal_left[1] *= -1
 
     # Obtaining bottom velocity
     dens_neighb = sim.species_density[:, bottomiy, bottomix]
@@ -921,21 +923,32 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     pos_flux = (radial_flux > 0) * (dens_neighb > 0) * has_neighbour
     velocity_bottom = np.divide(radial_flux, sim.species_density, out=np.zeros((ns, ny, nx)), where=neg_flux)
     velocity_bottom = np.divide(radial_flux, dens_neighb, out=velocity_bottom, where=pos_flux)
-    radial_face_normal = mesh.poloidal_basis_vector[[1, 0]]
-    radial_face_normal[0] *= -1
-    velocity_bottom = velocity_bottom[:, None] * radial_face_normal  # to RZ
+    normal_bottom = mesh.poloidal_basis_vector[[1, 0]]  # unit normal to the bottom face in RZ
+    normal_bottom[0] *= -1
 
-    # Obtaining right and top velocities
-    velocity_right = velocity_left[:, :, rightiy, rightix]
-    velocity_right[:, :, (rightix < 0) + (rightiy < 0)] = 0
+    # Obtaining right and top velocities, which are defined at the left and bottom faces of the neighbours
+    no_neighbour = (rightix < 0) + (rightiy < 0)
+    velocity_right = np.where(no_neighbour, 0, velocity_left[:, rightiy, rightix])
+    normal_right = np.where(no_neighbour, normal_left, normal_left[:, rightiy, rightix])
 
-    velocity_top = velocity_bottom[:, :, topiy, topix]
-    velocity_top[:, :, (topix < 0) + (topiy < 0)] = 0
+    no_neighbour = (topix < 0) + (topiy < 0)
+    velocity_top = np.where(no_neighbour, 0, velocity_bottom[:, topiy, topix])
+    normal_top = np.where(no_neighbour, normal_bottom, normal_bottom[:, topiy, topix])
 
     vcyl = np.zeros((ns, 3, ny, nx))  # velocities in cylindrical coordinates
 
-    # Projection of velocity on RZ-plane
-    vcyl[:, [0, 2]] = 0.25 * (velocity_bottom + velocity_left + velocity_top + velocity_right)
+    # Each flux gives only the velocity component normal to its face. The normals to the poloidal and radial
+    # faces are not orthogonal in general, so the velocity in the RZ-plane is the solution of two equations:
+    # v . normal_poloidal = velocity_poloidal and v . normal_radial = velocity_radial,
+    # where both sides are the mean values over the opposite faces.
+    velocity_poloidal = 0.5 * (velocity_left + velocity_right)
+    velocity_radial = 0.5 * (velocity_bottom + velocity_top)
+    normal_poloidal = 0.5 * (normal_left + normal_right)
+    normal_radial = 0.5 * (normal_bottom + normal_top)
+    det = normal_poloidal[0] * normal_radial[1] - normal_poloidal[1] * normal_radial[0]
+    solvable = np.abs(det) > 1.e-6  # the velocity is left zero in degenerate cells
+    np.divide(velocity_poloidal * normal_radial[1] - velocity_radial * normal_poloidal[1], det, out=vcyl[:, 0], where=solvable)
+    np.divide(velocity_radial * normal_poloidal[0] - velocity_poloidal * normal_radial[0], det, out=vcyl[:, 2], where=solvable)
 
     # Obtaining toroidal velocity
     bmagn = np.sqrt((b * b).sum(0))

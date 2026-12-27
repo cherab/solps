@@ -169,6 +169,32 @@ class TestSOLPSSimulation(unittest.TestCase):
                                 b2_flux_to_velocity(sim, zeros, radial_sign * radial, zeros))
                     np.testing.assert_allclose(both, separate, rtol=1.e-12, atol=1.e-9)
 
+    def test_b2_flux_uniform_flow(self):
+        """Fluxes of a uniform flow must give back the velocity of this flow for any cell shape."""
+        density = 1.e19
+        for distortion in (0., 0.25):
+            sim = create_flux_test_simulation(np.full((4, 5), density), distortion)
+            mesh = sim.mesh
+            b_unit = sim.b_field_cylindrical[:, 0, 0] / np.linalg.norm(sim.b_field_cylindrical[:, 0, 0])
+            # unit normals to the left and bottom faces in RZ
+            normal_left = np.array([mesh.radial_basis_vector[1], -mesh.radial_basis_vector[0]])
+            normal_bottom = np.array([-mesh.poloidal_basis_vector[1], mesh.poloidal_basis_vector[0]])
+            flows = {
+                'poloidal': np.array([100., 0., 0.]),
+                'radial': np.array([0., 0., -50.]),
+                'oblique': np.array([100., 30., 50.]),
+                'parallel': 1.e4 * b_unit,
+            }
+            for name, velocity in flows.items():
+                with self.subTest(distortion=distortion, flow=name):
+                    poloidal_flux = density * np.tensordot(velocity[[0, 2]], normal_left, 1) * mesh.poloidal_area
+                    radial_flux = density * np.tensordot(velocity[[0, 2]], normal_bottom, 1) * mesh.radial_area
+                    result = b2_flux_to_velocity(sim, poloidal_flux[None], radial_flux[None],
+                                                 np.full((1, 4, 5), velocity @ b_unit))
+                    # only the inner cells have all four neighbours
+                    expected = np.broadcast_to(velocity[:, None, None], (3, 2, 3))
+                    np.testing.assert_allclose(result[0, :, 1:-1, 1:-1], expected, rtol=1.e-10, atol=1.e-8)
+
 
 if __name__ == '__main__':
     unittest.main()
