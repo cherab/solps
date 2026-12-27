@@ -171,9 +171,12 @@ class TestSOLPSSimulation(unittest.TestCase):
 
     def test_b2_flux_uniform_flow(self):
         """Fluxes of a uniform flow must give back the velocity of this flow for any cell shape."""
-        density = 1.e19
+        density = 1.e19 * (1. + default_rng(seed=3).random((4, 5)))
+        # densities in the left and bottom neighbours, any value where there is no neighbour
+        density_left = np.roll(density, 1, axis=1)
+        density_bottom = np.roll(density, 1, axis=0)
         for distortion in (0., 0.25):
-            sim = create_flux_test_simulation(np.full((4, 5), density), distortion)
+            sim = create_flux_test_simulation(density, distortion)
             mesh = sim.mesh
             b_unit = sim.b_field_cylindrical[:, 0, 0] / np.linalg.norm(sim.b_field_cylindrical[:, 0, 0])
             # unit normals to the left and bottom faces in RZ
@@ -187,13 +190,15 @@ class TestSOLPSSimulation(unittest.TestCase):
             }
             for name, velocity in flows.items():
                 with self.subTest(distortion=distortion, flow=name):
-                    poloidal_flux = density * np.tensordot(velocity[[0, 2]], normal_left, 1) * mesh.poloidal_area
-                    radial_flux = density * np.tensordot(velocity[[0, 2]], normal_bottom, 1) * mesh.radial_area
+                    # the flux carries the density of the cell it comes from
+                    velocity_left = np.tensordot(velocity[[0, 2]], normal_left, 1)
+                    velocity_bottom = np.tensordot(velocity[[0, 2]], normal_bottom, 1)
+                    poloidal_flux = np.where(velocity_left > 0, density_left, density) * velocity_left * mesh.poloidal_area
+                    radial_flux = np.where(velocity_bottom > 0, density_bottom, density) * velocity_bottom * mesh.radial_area
                     result = b2_flux_to_velocity(sim, poloidal_flux[None], radial_flux[None],
                                                  np.full((1, 4, 5), velocity @ b_unit))
-                    # only the inner cells have all four neighbours
-                    expected = np.broadcast_to(velocity[:, None, None], (3, 2, 3))
-                    np.testing.assert_allclose(result[0, :, 1:-1, 1:-1], expected, rtol=1.e-10, atol=1.e-8)
+                    expected = np.broadcast_to(velocity[:, None, None], (3, 4, 5))
+                    np.testing.assert_allclose(result[0], expected, rtol=1.e-10, atol=1.e-8)
 
     def test_eirene_flux_uniform_flow(self):
         """

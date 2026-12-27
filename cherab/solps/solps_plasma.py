@@ -863,6 +863,8 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 
     The result is the mean velocity of the species, flux / density, so it includes every
     contribution present in the given fluxes, e.g. anomalous diffusion and drifts.
+    Note that the diamagnetic contribution to B2 fluxes may exclude the divergence-free part
+    of the diamagnetic flow, which does not affect the particle balance but shifts spectral lines.
 
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of species in s-1. Must be a 3 dimensional array of
@@ -932,14 +934,22 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     normal_bottom = mesh.poloidal_basis_vector[[1, 0]]  # unit normal to the bottom face in RZ
     normal_bottom[0] *= -1
 
+    # Faces without a neighbouring cell are ignored
+    no_neighbour = (leftix < 0) + (leftiy < 0)
+    velocity_left[:, no_neighbour] = 0
+    normal_left[:, no_neighbour] = 0
+    no_neighbour = (bottomix < 0) + (bottomiy < 0)
+    velocity_bottom[:, no_neighbour] = 0
+    normal_bottom[:, no_neighbour] = 0
+
     # Obtaining right and top velocities, which are defined at the left and bottom faces of the neighbours
     no_neighbour = (rightix < 0) + (rightiy < 0)
     velocity_right = np.where(no_neighbour, 0, velocity_left[:, rightiy, rightix])
-    normal_right = np.where(no_neighbour, normal_left, normal_left[:, rightiy, rightix])
+    normal_right = np.where(no_neighbour, 0, normal_left[:, rightiy, rightix])
 
     no_neighbour = (topix < 0) + (topiy < 0)
     velocity_top = np.where(no_neighbour, 0, velocity_bottom[:, topiy, topix])
-    normal_top = np.where(no_neighbour, normal_bottom, normal_bottom[:, topiy, topix])
+    normal_top = np.where(no_neighbour, 0, normal_bottom[:, topiy, topix])
 
     vcyl = np.zeros((ns, 3, ny, nx))  # velocities in cylindrical coordinates
 
