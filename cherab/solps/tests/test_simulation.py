@@ -5,7 +5,7 @@ import numpy as np
 from numpy.random import default_rng
 
 from cherab.solps import SOLPSMesh, SOLPSSimulation
-from cherab.solps.solps_plasma import b2_flux_to_velocity
+from cherab.solps.solps_plasma import b2_flux_to_velocity, eirene_flux_to_velocity
 from cherab.solps.tests.test_mesh import create_test_mesh
 
 
@@ -194,6 +194,33 @@ class TestSOLPSSimulation(unittest.TestCase):
                     # only the inner cells have all four neighbours
                     expected = np.broadcast_to(velocity[:, None, None], (3, 2, 3))
                     np.testing.assert_allclose(result[0, :, 1:-1, 1:-1], expected, rtol=1.e-10, atol=1.e-8)
+
+    def test_eirene_flux_uniform_flow(self):
+        """
+        Fluxes of a uniform flow must give back the velocity of this flow for any cell shape.
+
+        Eirene projects the flux on the poloidal direction and on the direction perpendicular to it,
+        regardless of the cell shape.
+        """
+        rng = default_rng(seed=3)
+        density = 1.e19 * (1. + rng.random((4, 5)))
+        for distortion in (0., 0.25):
+            sim = create_flux_test_simulation(density, distortion)
+            sim_neutral = SOLPSSimulation(sim.mesh, [('hydrogen', 0)])
+            sim_neutral.species_density = density[None]
+            sim_neutral.b_field_cylindrical = sim.b_field_cylindrical
+            b_unit = sim.b_field_cylindrical[:, 0, 0] / np.linalg.norm(sim.b_field_cylindrical[:, 0, 0])
+            # mean angle of the bottom and top edges
+            r, z = sim.mesh.r, sim.mesh.z
+            angle = 0.5 * (np.arctan2(z[1] - z[0], r[1] - r[0]) + np.arctan2(z[3] - z[2], r[3] - r[2]))
+            for velocity in np.array([[1000., 0., 0.], [0., 0., -500.], [1000., 300., 460.]]):
+                with self.subTest(distortion=distortion, velocity=velocity):
+                    poloidal_flux = density * (velocity[0] * np.cos(angle) + velocity[2] * np.sin(angle))
+                    radial_flux = density * (-velocity[0] * np.sin(angle) + velocity[2] * np.cos(angle))
+                    result = eirene_flux_to_velocity(sim_neutral, poloidal_flux[None], radial_flux[None],
+                                                     np.full((1, 4, 5), velocity @ b_unit))
+                    expected = np.broadcast_to(velocity[:, None, None], (3, 4, 5))
+                    np.testing.assert_allclose(result[0], expected, rtol=1.e-10, atol=1.e-8)
 
 
 if __name__ == '__main__':

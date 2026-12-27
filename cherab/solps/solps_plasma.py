@@ -850,6 +850,12 @@ def prefer_element(isotope):
     return isotope
 
 
+def _normalise(vectors):
+    """Normalises vectors in an array of shape (2, ny, nx). Zero vectors stay zero."""
+    length = np.sqrt((vectors * vectors).sum(0))
+    return np.divide(vectors, length, out=np.zeros_like(vectors), where=length > 0)
+
+
 def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     """
     Calculates velocities of all species at cell centres using B2 particle fluxes defined
@@ -964,8 +970,8 @@ def eirene_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of atoms in m-2 s-1. Must be a 3 dimensional array of
                                   shape (num_atoms, mesh.ny, mesh.nx).
-    :param ndarray radial_flux: Radial flux of atoms in m-2 s-1. Must be a 3 dimensional array of
-                                shape (num_atoms, mesh.ny, mesh.nx).
+    :param ndarray radial_flux: Flux of atoms perpendicular to the poloidal direction in m-2 s-1.
+                                Must be a 3 dimensional array of shape (num_atoms, mesh.ny, mesh.nx).
     :param ndarray parallel_velocity: Parallel velocity of atoms in m/s. Must be a 3 dimensional
                                       array of shape (num_atoms, mesh.ny, mesh.nx).
                                       Parallel velocity is a velocity projection on magnetic
@@ -1003,8 +1009,14 @@ def eirene_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 
     vcyl = np.zeros((ns, 3, ny, nx))  # velocities in cylindrical coordinates
 
-    # Projection of velocity on RZ-plane
-    vcyl[:, [0, 2]] = (poloidal_velocity[:, None] * mesh.poloidal_basis_vector + radial_velocity[:, None] * mesh.radial_basis_vector)
+    # Projection of velocity on RZ-plane.
+    # Eirene uses orthonormal vectors at the cell centre: the poloidal one and the same vector rotated by 90 degrees.
+    # The radial one is not parallel to the sides of non-orthogonal cells, so mesh.radial_basis_vector can't be used.
+    edge_top = np.array([mesh.r[3] - mesh.r[2], mesh.z[3] - mesh.z[2]])
+    poloidal_vector = mesh.poloidal_basis_vector + _normalise(edge_top)  # mean direction of the bottom and top edges
+    poloidal_vector = _normalise(poloidal_vector)
+    radial_vector = np.array([-poloidal_vector[1], poloidal_vector[0]])
+    vcyl[:, [0, 2]] = poloidal_velocity[:, None] * poloidal_vector + radial_velocity[:, None] * radial_vector
 
     # Obtaining toroidal velocity
     bmagn = np.sqrt((b * b).sum(0))
