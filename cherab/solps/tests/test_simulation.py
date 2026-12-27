@@ -4,7 +4,8 @@ import pickle
 import numpy as np
 from numpy.random import default_rng
 
-from cherab.solps import SOLPSSimulation
+from cherab.solps import SOLPSMesh, SOLPSSimulation
+from cherab.solps.solps_plasma import b2_flux_to_velocity
 from cherab.solps.tests.test_mesh import create_test_mesh
 
 
@@ -36,6 +37,38 @@ def create_test_simulation():
     velocities = 1.e4 * rng.random((2, 3, ny, nx))
     velocities[1, 2] -= 1.e5
     sim.velocities = velocities
+
+    return sim
+
+
+def create_flux_test_simulation(density, distortion=0.):
+    """
+    Creates a simulation on a simple grid, which is not a realistic tokamak geometry.
+    The poloidal index ix increases along R and the radial index iy increases along Z.
+
+    The cells are unit squares if distortion is zero. Otherwise, the vertices are randomly
+    displaced by up to the given distance, so the cells become irregular quadrilaterals.
+    """
+    ny, nx = density.shape
+    rng = default_rng(seed=2)
+    vertex_z, vertex_r = np.indices((ny + 1, nx + 1), dtype=float)
+    vertex_r += 2. + distortion * rng.uniform(-1, 1, vertex_r.shape)
+    vertex_z += distortion * rng.uniform(-1, 1, vertex_z.shape)
+    r, z = (np.array([v[:-1, :-1], v[:-1, 1:], v[1:, :-1], v[1:, 1:]]) for v in (vertex_r, vertex_z))
+
+    # neighbours: left, bottom, right, top
+    iy, ix = np.indices((ny, nx))
+    neighbix = np.array([ix - 1, ix, ix + 1, ix])
+    neighbiy = np.array([iy, iy - 1, iy, iy + 1])
+    outside = (neighbix < 0) | (neighbix >= nx) | (neighbiy < 0) | (neighbiy >= ny)
+    neighbix[outside] = -1
+    neighbiy[outside] = -1
+
+    sim = SOLPSSimulation(SOLPSMesh(r, z, np.ones((ny, nx)), neighbix, neighbiy), [('hydrogen', 1)])
+    sim.species_density = density[None]
+    b_field = np.zeros((3, ny, nx))
+    b_field[0], b_field[1], b_field[2] = 0.3, 2., 0.2
+    sim.b_field_cylindrical = b_field
 
     return sim
 
@@ -120,6 +153,21 @@ class TestSOLPSSimulation(unittest.TestCase):
         test_list.append(np.allclose(sim1.velocities, sim2.velocities))
 
         return self.assertTrue(np.all(test_list))
+
+    def test_b2_flux_directions_are_independent(self):
+        """Poloidal flux must not change the velocity obtained from radial flux, and vice versa."""
+        rng = default_rng(seed=1)
+        sim = create_flux_test_simulation(1.e19 * (1. + rng.random((4, 5))))  # non-uniform to detect wrong upstream density
+        zeros = np.zeros((1, 4, 5))
+        poloidal = 1.e21 * (1. + rng.random((1, 4, 5)))
+        radial = 1.e21 * (1. + rng.random((1, 4, 5)))
+        for poloidal_sign in (-1, 1):
+            for radial_sign in (-1, 1):
+                with self.subTest(poloidal_sign=poloidal_sign, radial_sign=radial_sign):
+                    both = b2_flux_to_velocity(sim, poloidal_sign * poloidal, radial_sign * radial, zeros)
+                    separate = (b2_flux_to_velocity(sim, poloidal_sign * poloidal, zeros, zeros) +
+                                b2_flux_to_velocity(sim, zeros, radial_sign * radial, zeros))
+                    np.testing.assert_allclose(both, separate, rtol=1.e-12, atol=1.e-9)
 
 
 if __name__ == '__main__':

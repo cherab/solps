@@ -918,7 +918,7 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     dens_neighb = sim.species_density[:, bottomiy, bottomix]
     has_neighbour = ((bottomix > -1) * (bottomiy > -1))
     neg_flux = (radial_flux < 0) * (sim.species_density > 0)
-    pos_flux = (poloidal_flux > 0) * (dens_neighb > 0) * has_neighbour
+    pos_flux = (radial_flux > 0) * (dens_neighb > 0) * has_neighbour
     velocity_bottom = np.divide(radial_flux, sim.species_density, out=np.zeros((ns, ny, nx)), where=neg_flux)
     velocity_bottom = np.divide(radial_flux, dens_neighb, out=velocity_bottom, where=pos_flux)
     radial_face_normal = mesh.poloidal_basis_vector[[1, 0]]
