@@ -866,6 +866,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     Note that the diamagnetic contribution to B2 fluxes may exclude the divergence-free part
     of the diamagnetic flow, which does not affect the particle balance but shifts spectral lines.
 
+    Faces without a neighbouring cell are assumed to carry no particle flux and are excluded
+    from the reconstruction.
+
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of species in s-1. Must be a 3 dimensional array of
                                   shape (num_species, mesh.ny, mesh.nx).
@@ -976,6 +979,10 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 def eirene_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     """
     Calculates velocities of neutral atoms using Eirene particle fluxes defined at cell centre.
+
+    The toroidal velocity is reconstructed using the B2 fluid-neutral parallel velocity, rather than
+    the independent Eirene toroidal particle flux. This approximation may not reproduce the kinetic
+    neutral toroidal velocity.
 
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of atoms in m-2 s-1. Must be a 3 dimensional array of
