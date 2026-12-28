@@ -853,7 +853,7 @@ def prefer_element(isotope):
 def _normalise(vectors):
     """Normalises vectors in an array of shape (2, ny, nx). Zero vectors stay zero."""
     length = np.sqrt((vectors * vectors).sum(0))
-    return np.divide(vectors, length, out=np.zeros_like(vectors), where=length > 0)
+    return np.divide(vectors, length, out=np.zeros(vectors.shape), where=length > 0)
 
 
 def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
