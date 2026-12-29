@@ -160,7 +160,7 @@ class SOLPSSimulation:
 
     @electron_temperature.setter
     def electron_temperature(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("electron_temperature", value, (self.mesh.ny, self.mesh.nx))
         self._electron_temperature = value
         self._electron_temperature_f2d = SOLPSFunction2D.instance(self._inside_mesh, value)
@@ -195,7 +195,7 @@ class SOLPSSimulation:
 
     @ion_temperature.setter
     def ion_temperature(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("ion_temperature", value, (self.mesh.ny, self.mesh.nx))
         self._ion_temperature = value
         self._ion_temperature_f2d = SOLPSFunction2D.instance(self._inside_mesh, value)
@@ -234,7 +234,7 @@ class SOLPSSimulation:
 
     @neutral_temperature.setter
     def neutral_temperature(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("neutral_temperature", value, (len(self._neutral_list), self.mesh.ny, self.mesh.nx))
         self._neutral_temperature = value
         self._neutral_temperature_f2d = {}
@@ -274,7 +274,7 @@ class SOLPSSimulation:
 
     @electron_density.setter
     def electron_density(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("electron_density", value, (self.mesh.ny, self.mesh.nx))
         self._electron_density = value
         self._electron_density_f2d = SOLPSFunction2D.instance(self._inside_mesh, value)
@@ -316,7 +316,7 @@ class SOLPSSimulation:
 
     @electron_velocities_cylindrical.setter
     def electron_velocities_cylindrical(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("electron_velocities_cylindrical", value, (3, self.mesh.ny, self.mesh.nx))
 
         # Converting to poloidal coordinates
@@ -380,7 +380,7 @@ class SOLPSSimulation:
 
     @species_density.setter
     def species_density(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("species_density", value, (len(self._species_list), self.mesh.ny, self.mesh.nx))
         self._species_density = value
         self._species_density_f2d = {}
@@ -433,7 +433,7 @@ class SOLPSSimulation:
 
     @velocities_cylindrical.setter
     def velocities_cylindrical(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("velocities_cylindrical", value, (len(self.species_list), 3, self.mesh.ny, self.mesh.nx))
 
         # Converting to poloidal coordinates
@@ -523,7 +523,7 @@ class SOLPSSimulation:
 
     @total_radiation.setter
     def total_radiation(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("total_radiation", value, (self.mesh.ny, self.mesh.nx))
         self._total_radiation = value
         self._total_radiation_f2d = SOLPSFunction2D.instance(self._inside_mesh, value)
@@ -561,7 +561,7 @@ class SOLPSSimulation:
 
     @halpha_mol_radiation.setter
     def halpha_mol_radiation(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("halpha_mol_radiation", value, (self.mesh.ny, self.mesh.nx))
         self._halpha_mol_radiation = value
         self._halpha_mol_radiation_f2d = SOLPSFunction2D.instance(self._inside_mesh, value)
@@ -599,7 +599,7 @@ class SOLPSSimulation:
 
     @halpha_total_radiation.setter
     def halpha_total_radiation(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("halpha_total_radiation", value, (self.mesh.ny, self.mesh.nx))
         self._halpha_total_radiation = value
         self._halpha_total_radiation_f2d = SOLPSFunction2D.instance(self._inside_mesh, value)
@@ -658,7 +658,7 @@ class SOLPSSimulation:
 
     @b_field_cylindrical.setter
     def b_field_cylindrical(self, value):
-        value = np.asarray(value, dtype=np.float64)
+        value = np.ascontiguousarray(value, dtype=np.float64)
         _check_shape("b_field_cylindrical", value, (3, self.mesh.ny, self.mesh.nx))
 
         # Converting to poloidal system
@@ -855,6 +855,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     Calculates velocities of all species at cell centres using B2 particle fluxes defined
     at cell faces.
 
+    The toroidal velocity cannot be obtained from the parallel velocity in the cells where the toroidal
+    magnetic field is zero. It is set to zero in these cells by convention.
+
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of species in s-1. Must be a 3 dimensional array of
                                   shape (num_species, mesh.ny, mesh.nx).
@@ -939,7 +942,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 
     # Obtaining toroidal velocity
     bmagn = np.sqrt((b * b).sum(0))
-    vcyl[:, 1] = (parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]) / b[1]
+    toroidal_projection = parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]
+    # toroidal velocity is undetermined without toroidal field, set to zero by convention
+    vcyl[:, 1] = np.divide(toroidal_projection, b[1], out=np.zeros_like(toroidal_projection), where=(b[1] != 0))
 
     return vcyl
 
@@ -947,6 +952,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 def eirene_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     """
     Calculates velocities of neutral atoms using Eirene particle fluxes defined at cell centre.
+
+    The toroidal velocity cannot be obtained from the parallel velocity in the cells where the toroidal
+    magnetic field is zero. It is set to zero in these cells by convention.
 
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of atoms in m-2 s-1. Must be a 3 dimensional array of
@@ -995,6 +1003,8 @@ def eirene_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 
     # Obtaining toroidal velocity
     bmagn = np.sqrt((b * b).sum(0))
-    vcyl[:, 1] = (parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]) / b[1]
+    toroidal_projection = parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]
+    # toroidal velocity is undetermined without toroidal field, set to zero by convention
+    vcyl[:, 1] = np.divide(toroidal_projection, b[1], out=np.zeros_like(toroidal_projection), where=(b[1] != 0))
 
     return vcyl

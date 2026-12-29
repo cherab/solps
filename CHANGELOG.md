@@ -7,6 +7,14 @@ Release 1.4.0rc1 (unreleased)
 * Support Cherab 1.6, Raysect 0.9.1, and NumPy 2.
 * Require Python 3.9 or newer and Cython 3 for builds.
 * Preserve array-like simulation inputs and shared float64 data under NumPy 2.
+* Accept Fortran-ordered, non-contiguous and read-only arrays in `SOLPSSimulation`, `SOLPSFunction2D` and `SOLPSVectorFunction2D`.
+* Validate array dimensions and grid indices when constructing SOLPS interpolators directly.
+* Correct the error message for an invalid `neighbiy` shape in `SOLPSMesh`.
+* Set toroidal velocity to zero instead of infinity in the cells without toroidal magnetic field.
+* Validate numerical block sizes in B2 files and close the files after reading.
+* Report truncated `fort.44` blocks and avoid hanging on incomplete legacy files.
+* Preserve vessel geometry when pickling a `SOLPSMesh`.
+* Use SciPy's public `netcdf_file` reader for `balance.nc`.
 
 Release 1.3.0 (9 Sep 2025)
 -------------------

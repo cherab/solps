@@ -18,7 +18,7 @@
 # under the Licence.
 
 import numpy as np
-from scipy.io import netcdf
+from scipy.io import netcdf_file
 from scipy import constants
 
 from cherab.core.atomic.elements import lookup_isotope
@@ -36,7 +36,7 @@ def load_solps_from_balance(balance_filename):
     rydberg_energy = constants.value('Rydberg constant times hc in eV')
 
     # Open the file
-    with netcdf.netcdf_file(balance_filename, 'r') as fhandle:
+    with netcdf_file(balance_filename, 'r') as fhandle:
 
         # Load SOLPS mesh geometry
         mesh = load_mesh_from_netcdf(fhandle)

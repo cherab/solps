@@ -37,8 +37,10 @@ def read_unlabelled_block44(file_handle, ns, nx, ny):
     data = []
     npoints = ns * nx * ny
     while len(data) < npoints:
-        line = file_handle.readline().split()
-        data.extend(line)
+        line = file_handle.readline()
+        if not line:
+            raise ValueError(f"Unexpected end of fort.44 block: expected {npoints} values, found {len(data)}.")
+        data.extend(line.split())
     data = np.asarray(data, dtype=float).reshape((ns, ny, nx))
     return data
 
@@ -60,7 +62,7 @@ def read_labelled_block44(file_handle):
     if not header:
         raise EOFError()
     # Treat blank lines between blocks as null data.
-    if header == "\n":
+    if not header.strip():
         return {}
     # Remove whitespace in indexed labels.
     pattern = re.compile(r"\(\s+(\d+)\)")
@@ -69,19 +71,25 @@ def read_labelled_block44(file_handle):
     # Deal with unlabelled printing of nlim, nsts, nstra.
     if len(header) == 3:
         return {'extra_dims': np.asarray(header, dtype=int)}
-    if " ".join(header[:3]) != "*eirene data field":
+    if len(header) < 7 or " ".join(header[:3]) != "*eirene data field":
         raise ValueError("fort.44 block format is not supported.")
     name = header[3]
     npoints = int(header[6])
     data = []
     while len(data) < npoints:
         file_pos = file_handle.tell()
-        line = file_handle.readline().split()
-        # A bug(?) in 20170328 means strata-resolved quantities are one value short.
-        if line[0] == "*eirene":
-            data.extend("0")
-            file_handle.seek(file_pos)
-            break
+        raw_line = file_handle.readline()
+        line = raw_line.split()
+        if raw_line and not line:
+            continue
+        if not line or line[0] == "*eirene":
+            # Retain the historical workaround for overstated wall tally sizes
+            # (cherab/solps#41, iterorganization/EIRENE#7).
+            if line and re.fullmatch(r"e?wld\w*\(\d+\)", name):
+                data.append("0")
+                file_handle.seek(file_pos)
+                break
+            raise ValueError(f"Incomplete fort.44 block '{name}': expected {npoints} values, found {len(data)}.")
         # Some variables include species labels on the first line instead of numbers.
         try:
             float(line[0])

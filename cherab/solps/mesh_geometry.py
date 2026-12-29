@@ -57,7 +57,7 @@ class SOLPSMesh:
             raise ValueError('Shape of neighbix array must be {0}, but it is  {1}.'.format(r.shape, neighbix.shape))
 
         if neighbiy.shape != r.shape:
-            raise ValueError('Shape of neighbix array must be {0}, but it is  {}.'.format(r.shape, neighbiy.shape))
+            raise ValueError('Shape of neighbiy array must be {0}, but it is  {1}.'.format(r.shape, neighbiy.shape))
 
         self._r = r
         self._z = z
@@ -290,7 +290,8 @@ class SOLPSMesh:
             'z': self._z,
             'vol': self._vol,
             'neighbix': self._neighbix,
-            'neighbiy': self._neighbiy
+            'neighbiy': self._neighbiy,
+            'vessel': self.vessel
         }
         return state
 
@@ -301,6 +302,7 @@ class SOLPSMesh:
         self._neighbix = state['neighbix']
         self._neighbiy = state['neighbiy']
         self._initial_setup()
+        self.vessel = state.get('vessel')
 
     def to_cartesian(self, vec_pol):
         """

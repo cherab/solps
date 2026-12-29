@@ -30,7 +30,7 @@ cdef class SOLPSFunction2D(Function2D):
         MeshKDTree2D _kdtree
         np.ndarray _grid_data, _triangle_to_grid_map
         np.int32_t[:,::1] _triangle_to_grid_map_mv
-        double[:,::1] _grid_data_mv
+        const double[:,::1] _grid_data_mv
 
     cdef double evaluate(self, double x, double y) except? -1e999
 
@@ -40,7 +40,7 @@ cdef class SOLPSVectorFunction2D(VectorFunction2D):
         MeshKDTree2D _kdtree
         np.ndarray _grid_vectors, _triangle_to_grid_map
         np.int32_t[:,::1] _triangle_to_grid_map_mv
-        double[:,:,::1] _grid_vectors_mv
+        const double[:,:,::1] _grid_vectors_mv
 
     cdef Vector3D evaluate(self, double x, double y)
 
