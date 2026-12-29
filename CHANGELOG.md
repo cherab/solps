@@ -10,6 +10,7 @@ Release 1.4.0rc1 (unreleased)
 * Accept Fortran-ordered, non-contiguous and read-only arrays in `SOLPSSimulation`, `SOLPSFunction2D` and `SOLPSVectorFunction2D`.
 * Validate array dimensions and grid indices when constructing SOLPS interpolators directly.
 * Correct the error message for an invalid `neighbiy` shape in `SOLPSMesh`.
+* Set toroidal velocity to zero instead of infinity in the cells without toroidal magnetic field.
 * Preserve vessel geometry when pickling a `SOLPSMesh`.
 
 Release 1.3.0 (9 Sep 2025)

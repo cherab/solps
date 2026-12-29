@@ -855,6 +855,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     Calculates velocities of all species at cell centres using B2 particle fluxes defined
     at cell faces.
 
+    The toroidal velocity cannot be obtained from the parallel velocity in the cells where the toroidal
+    magnetic field is zero. It is set to zero in these cells by convention.
+
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of species in s-1. Must be a 3 dimensional array of
                                   shape (num_species, mesh.ny, mesh.nx).
@@ -939,7 +942,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 
     # Obtaining toroidal velocity
     bmagn = np.sqrt((b * b).sum(0))
-    vcyl[:, 1] = (parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]) / b[1]
+    toroidal_projection = parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]
+    # toroidal velocity is undetermined without toroidal field, set to zero by convention
+    vcyl[:, 1] = np.divide(toroidal_projection, b[1], out=np.zeros_like(toroidal_projection), where=(b[1] != 0))
 
     return vcyl
 
@@ -947,6 +952,9 @@ def b2_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 def eirene_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
     """
     Calculates velocities of neutral atoms using Eirene particle fluxes defined at cell centre.
+
+    The toroidal velocity cannot be obtained from the parallel velocity in the cells where the toroidal
+    magnetic field is zero. It is set to zero in these cells by convention.
 
     :param SOLPSSimulation sim: SOLPSSimulation instance.
     :param ndarray poloidal_flux: Poloidal flux of atoms in m-2 s-1. Must be a 3 dimensional array of
@@ -995,6 +1003,8 @@ def eirene_flux_to_velocity(sim, poloidal_flux, radial_flux, parallel_velocity):
 
     # Obtaining toroidal velocity
     bmagn = np.sqrt((b * b).sum(0))
-    vcyl[:, 1] = (parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]) / b[1]
+    toroidal_projection = parallel_velocity * bmagn - vcyl[:, 0] * b[0] - vcyl[:, 2] * b[2]
+    # toroidal velocity is undetermined without toroidal field, set to zero by convention
+    vcyl[:, 1] = np.divide(toroidal_projection, b[1], out=np.zeros_like(toroidal_projection), where=(b[1] != 0))
 
     return vcyl

@@ -1,9 +1,11 @@
 import unittest
+import warnings
 
 import numpy as np
 
 from cherab.solps import SOLPSMesh, SOLPSSimulation
 from cherab.solps.solps_2d_functions import SOLPSFunction2D, SOLPSVectorFunction2D
+from cherab.solps.solps_plasma import b2_flux_to_velocity, eirene_flux_to_velocity
 from cherab.solps.tests.test_mesh import create_test_mesh
 
 
@@ -149,6 +151,28 @@ class TestRobustness(unittest.TestCase):
         mesh = self.mesh
         with self.assertRaisesRegex(ValueError, 'neighbiy'):
             SOLPSMesh(mesh.r, mesh.z, mesh.vol, mesh.neighbix, mesh.neighbiy[:, 1:])
+
+    def test_zero_toroidal_field(self):
+        """Toroidal velocity must be zero without toroidal field and agree with the parallel velocity elsewhere."""
+        mesh = self.mesh
+        sim = SOLPSSimulation(mesh, [('hydrogen', 0), ('helium', 0)])
+        sim.species_density = np.full((2, mesh.ny, mesh.nx), 1.e19)
+        b_field = np.ones((3, mesh.ny, mesh.nx))
+        b_field[1] = 3.
+        b_field[1, :, ::2] = -2.
+        b_field[1, 2, 3] = 0
+        sim.b_field_cylindrical = b_field
+        has_field = b_field[1] != 0
+        flux = np.full((2, mesh.ny, mesh.nx), 1.e20)
+        parallel_velocity = np.array([1.e3, -2.e3])[:, None, None] * np.ones_like(flux)
+        for function in (b2_flux_to_velocity, eirene_flux_to_velocity):
+            with self.subTest(function=function.__name__), warnings.catch_warnings():
+                warnings.simplefilter('error', RuntimeWarning)
+                velocity = function(sim, flux, flux, parallel_velocity)
+                self.assertTrue(np.all(np.isfinite(velocity)))
+                np.testing.assert_array_equal(velocity[:, 1, 2, 3], 0)
+                projection = (velocity * b_field).sum(1) / np.sqrt((b_field**2).sum(0))
+                np.testing.assert_allclose(projection[:, has_field], parallel_velocity[:, has_field])
 
 
 if __name__ == '__main__':
