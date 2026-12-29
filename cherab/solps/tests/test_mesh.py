@@ -55,6 +55,18 @@ class TestSOLPSMesh(unittest.TestCase):
 
     mesh, _, _, _ = create_test_mesh()
 
+    def test_pickle_vessel(self):
+        mesh = create_test_mesh()[0]
+        mesh.vessel = np.array([[1., 0.], [2., 1.], [2., -1.]])
+        restored = pickle.loads(pickle.dumps(mesh))
+        np.testing.assert_array_equal(restored.vessel, mesh.vessel)
+
+        # Older pickles have no vessel entry.
+        state = mesh.__getstate__()
+        del state['vessel']
+        restored.__setstate__(state)
+        self.assertIsNone(restored.vessel)
+
     def test_pickle(self):
         """ Tests SOLPSMesh pickling"""
 

@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from cherab.solps import SOLPSSimulation
+from cherab.solps import SOLPSMesh, SOLPSSimulation
 from cherab.solps.solps_2d_functions import SOLPSFunction2D, SOLPSVectorFunction2D
 from cherab.solps.tests.test_mesh import create_test_mesh
 
@@ -143,6 +143,12 @@ class TestRobustness(unittest.TestCase):
                               (data, grid_map - 1, kdtree), (data, grid_map, None)):
                     with self.assertRaises(ValueError):
                         cls.__new__(cls).__setstate__(state)
+
+    def test_mesh_neighbour_shape_message(self):
+        """Wrong shape of neighbiy must be reported."""
+        mesh = self.mesh
+        with self.assertRaisesRegex(ValueError, 'neighbiy'):
+            SOLPSMesh(mesh.r, mesh.z, mesh.vol, mesh.neighbix, mesh.neighbiy[:, 1:])
 
 
 if __name__ == '__main__':

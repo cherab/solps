@@ -9,6 +9,8 @@ Release 1.4.0rc1 (unreleased)
 * Preserve array-like simulation inputs and shared float64 data under NumPy 2.
 * Accept Fortran-ordered, non-contiguous and read-only arrays in `SOLPSSimulation`, `SOLPSFunction2D` and `SOLPSVectorFunction2D`.
 * Validate array dimensions and grid indices when constructing SOLPS interpolators directly.
+* Correct the error message for an invalid `neighbiy` shape in `SOLPSMesh`.
+* Preserve vessel geometry when pickling a `SOLPSMesh`.
 
 Release 1.3.0 (9 Sep 2025)
 -------------------
