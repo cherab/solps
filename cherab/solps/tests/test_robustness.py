@@ -1,9 +1,14 @@
+import os
+import tempfile
 import unittest
 import warnings
+from unittest import mock
 
 import numpy as np
+from scipy.io import netcdf_file
 
-from cherab.solps import SOLPSMesh, SOLPSSimulation
+from cherab.solps import SOLPSMesh, SOLPSSimulation, load_solps_from_balance
+from cherab.solps.b2.parse_b2_block_file import load_b2f_file
 from cherab.solps.solps_2d_functions import SOLPSFunction2D, SOLPSVectorFunction2D
 from cherab.solps.solps_plasma import b2_flux_to_velocity, eirene_flux_to_velocity
 from cherab.solps.tests.test_mesh import create_test_mesh
@@ -173,6 +178,82 @@ class TestRobustness(unittest.TestCase):
                 np.testing.assert_array_equal(velocity[:, 1, 2, 3], 0)
                 projection = (velocity * b_field).sum(1) / np.sqrt((b_field**2).sum(0))
                 np.testing.assert_allclose(projection[:, has_field], parallel_velocity[:, has_field])
+
+    def test_balance_netcdf_reader(self):
+        """balance.nc must be read without using the deprecated scipy.io.netcdf namespace."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, 'balance.nc')
+            with netcdf_file(path, 'w') as nc:
+                for name, size in [('y', 4), ('x', 4), ('corner', 4), ('species_id', 2), ('length', 2)]:
+                    nc.createDimension(name, size)
+
+                def add(name, dimensions, values, dtype='d'):
+                    nc.createVariable(name, dtype, dimensions)[:] = values
+
+                add('am', ('species_id',), [2, 2])
+                add('za', ('species_id',), [0, 1])
+                add('species', ('species_id', 'length'), np.array([list('D0'), list('D+')], dtype='S1'), 'c')
+                y, x = np.indices((4, 4))
+                cells = ('y', 'x')
+                add('crx', ('corner', *cells), 1. + np.array([x, x + 1, x, x + 1]))
+                add('cry', ('corner', *cells), [y, y, y + 1, y + 1])
+                add('vol', cells, np.pi * (2 * x + 3))
+                for side, dx, dy in [('left', -1, 0), ('right', 1, 0), ('bottom', 0, -1), ('top', 0, 1)]:
+                    add(side + 'ix', cells, x - 1 + dx, 'i')
+                    add(side + 'iy', cells, y - 1 + dy, 'i')
+                add('bb', ('corner', *cells), np.array([0, 0, 1, 1])[:, None, None])
+                add('ne', cells, 1.e19)
+                add('te', cells, 1.e-18)
+                add('ti', cells, 1.e-18)
+                add('na', ('species_id', *cells), 1.e19)
+                add('ua', ('species_id', *cells), 0.)
+
+            with warnings.catch_warnings():
+                warnings.filterwarnings('error', category=DeprecationWarning, message=r'.*scipy\.io\.netcdf\b.*')
+                sim = load_solps_from_balance(path)
+            np.testing.assert_array_equal(sim.electron_density, 1.e19)
+
+    def test_b2_file_is_closed(self):
+        """B2 files must be closed after reading, also if reading fails."""
+        header = 'VERSION\n*cf: int 3 nx,ny,ns\n1 1 1\n*cf: char 120 label\ntest\n'
+        opened = []
+
+        def open_file(*args, **kwargs):
+            opened.append(open(*args, **kwargs))
+            return opened[-1]
+
+        with tempfile.TemporaryDirectory() as path:
+            filename = os.path.join(path, 'b2fstate')
+            with mock.patch('cherab.solps.b2.parse_b2_block_file.open', open_file, create=True):
+                with open(filename, 'w') as fhandle:
+                    fhandle.write(header + '*cf: real 1 zn\n1.0\n')
+                _, info, _ = load_b2f_file(filename)
+                self.assertEqual(info['zn'], 1.)
+                with open(filename, 'w') as fhandle:
+                    fhandle.write(header + '*cf: real wrong zn\n1.0\n')
+                with self.assertRaises(ValueError):
+                    load_b2f_file(filename)
+        self.assertEqual([fhandle.closed for fhandle in opened], [True, True])
+
+    def test_b2_block_sizes(self):
+        header = 'VERSION\n*cf: int 3 nx,ny,ns\n1 1 1\n*cf: char 120 label\ntest\n'
+        with tempfile.TemporaryDirectory() as path:
+            filename = os.path.join(path, 'b2fstate')
+            for block, error in [
+                ('*cf: real 2 zn\n1.0\n', 'zn.*expected 2 values, found 1'),
+                ('*cf: real 9 ne\n1.0 2.0\n', 'ne.*expected 9 values, found 2'),
+                ('*cf: int 1 isymm\n1 2\n*cf: int 0 empty\n', 'isymm.*expected 1 values, found 2'),
+            ]:
+                with self.subTest(block=block), self.assertRaisesRegex(ValueError, error):
+                    with open(filename, 'w') as stream:
+                        stream.write(header + block)
+                    load_b2f_file(filename)
+
+            with open(filename, 'w') as stream:
+                stream.write(header + '*cf: char 80 title\ntest case\n*cf: real 0 empty\n')
+            _, info, _ = load_b2f_file(filename)
+            self.assertEqual(info['title'], 'test case')
+            self.assertEqual(info['empty'].size, 0)
 
 
 if __name__ == '__main__':

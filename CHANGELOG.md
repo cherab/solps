@@ -11,7 +11,9 @@ Release 1.4.0rc1 (unreleased)
 * Validate array dimensions and grid indices when constructing SOLPS interpolators directly.
 * Correct the error message for an invalid `neighbiy` shape in `SOLPSMesh`.
 * Set toroidal velocity to zero instead of infinity in the cells without toroidal magnetic field.
+* Validate numerical block sizes in B2 files and close the files after reading.
 * Preserve vessel geometry when pickling a `SOLPSMesh`.
+* Use SciPy's public `netcdf_file` reader for `balance.nc`.
 
 Release 1.3.0 (9 Sep 2025)
 -------------------
