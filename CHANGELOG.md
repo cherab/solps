@@ -12,6 +12,7 @@ Release 1.4.0rc1 (unreleased)
 * Correct the error message for an invalid `neighbiy` shape in `SOLPSMesh`.
 * Set toroidal velocity to zero instead of infinity in the cells without toroidal magnetic field.
 * Validate numerical block sizes in B2 files and close the files after reading.
+* Report truncated `fort.44` blocks and avoid hanging on incomplete legacy files.
 * Preserve vessel geometry when pickling a `SOLPSMesh`.
 * Use SciPy's public `netcdf_file` reader for `balance.nc`.
 

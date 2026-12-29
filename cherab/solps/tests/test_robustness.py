@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 import warnings
+from io import StringIO
 from unittest import mock
 
 import numpy as np
@@ -9,6 +10,7 @@ from scipy.io import netcdf_file
 
 from cherab.solps import SOLPSMesh, SOLPSSimulation, load_solps_from_balance
 from cherab.solps.b2.parse_b2_block_file import load_b2f_file
+from cherab.solps.eirene.parser.utility import read_labelled_block44, read_unlabelled_block44
 from cherab.solps.solps_2d_functions import SOLPSFunction2D, SOLPSVectorFunction2D
 from cherab.solps.solps_plasma import b2_flux_to_velocity, eirene_flux_to_velocity
 from cherab.solps.tests.test_mesh import create_test_mesh
@@ -212,6 +214,30 @@ class TestRobustness(unittest.TestCase):
                 warnings.filterwarnings('error', category=DeprecationWarning, message=r'.*scipy\.io\.netcdf\b.*')
                 sim = load_solps_from_balance(path)
             np.testing.assert_array_equal(sim.electron_density, 1.e19)
+
+    def test_truncated_fort44(self):
+        # Bound reads so a regression cannot hang the test suite.
+        stream = mock.Mock()
+        stream.readline.side_effect = ['1.0\n', '']
+        with self.assertRaisesRegex(ValueError, 'expected 2 values, found 1'):
+            read_unlabelled_block44(stream, 1, 2, 1)
+
+        header = '*eirene data field dab2 with size 2\n'
+        for ending in ('', header):
+            with self.subTest(ending=ending), self.assertRaisesRegex(ValueError, 'dab2.*expected 2 values, found 1'):
+                read_labelled_block44(StringIO(header + '1.0\n' + ending))
+        stream = StringIO(header + '1.0\n  \n2.0\n')
+        np.testing.assert_array_equal(read_labelled_block44(stream)['dab2'], [1., 2.])
+        with self.assertRaises(EOFError):
+            read_labelled_block44(stream)
+
+    def test_fort44_short_wall_tally(self):
+        wall = '*eirene data field wldna(  1) with size 3\n1 2\n'
+        stream = StringIO(wall + '*eirene data field eneutrad with size 1\n5\n')
+        np.testing.assert_array_equal(read_labelled_block44(stream)['wldna(1)'], [1., 2., 0.])
+        np.testing.assert_array_equal(read_labelled_block44(stream)['eneutrad'], [5.])
+        with self.assertRaisesRegex(ValueError, 'expected 3 values, found 2'):
+            read_labelled_block44(StringIO(wall))
 
     def test_b2_file_is_closed(self):
         """B2 files must be closed after reading, also if reading fails."""
